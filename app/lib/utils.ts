@@ -446,7 +446,7 @@
 //   return `${(ms / 1000).toFixed(1)}s`;
 // }
 /**
- * Utility functions for CodeWalk: smart code truncation,
+ * Utility functions for HireLens: smart code truncation,
  * file priority ranking, line number extraction, duration formatting.
  */
 

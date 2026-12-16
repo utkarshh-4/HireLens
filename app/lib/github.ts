@@ -499,7 +499,7 @@
 //   }
 // }
 /**
- * GitHub API integration module for CodeWalk
+ * GitHub API integration module for HireLens
  * Handles repository content fetching, file analysis, and README extraction
  */
 

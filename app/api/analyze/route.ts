@@ -46,11 +46,11 @@
 // //   // Diagnostic info for debugging
 // //   const hasToken = !!process.env.GITHUB_TOKEN;
 // //   const hasGemini = !!process.env.GROQ_API_KEY;
-  
+
 // //   // You can return diagnostic info
 // //   // Or just return the method not allowed message
 // //   // Comment/uncomment as needed:
-  
+
 // //   // Option A: Return diagnostic info (for debugging)
 // //   return NextResponse.json({
 // //     message: 'Method Not Allowed. Use POST to analyze a repository.',
@@ -61,7 +61,7 @@
 // //     },
 // //     allowedMethods: ['POST']
 // //   }, { status: 405 });
-  
+
 // //   // Option B: Simple method not allowed (remove Option A and uncomment below)
 // //   // return NextResponse.json(
 // //   //   { error: 'Method Not Allowed. Use POST to analyze a repository.' },
@@ -226,7 +226,7 @@
 
 // //     for (const file of topFiles) {
 // //       console.log(`🔍 Processing file: ${file.name}`);
-      
+
 // //       if (!file.download_url) {
 // //         warnings.push(`${file.name}: No download URL available.`);
 // //         console.log(`   ❌ No download URL`);
@@ -248,7 +248,7 @@
 // //           readmeContext,
 // //           repo
 // //         );
-        
+
 // //         console.log(`   ✅ Generated ${questions?.length || 0} chars of questions`);
 
 // //         if (questions && questions.trim().length > 0) {
@@ -314,7 +314,7 @@
 // //       error instanceof Error ? error.message : 'An unexpected error occurred.';
 
 // //     console.error('❌ POST error:', message);
-    
+
 // //     return NextResponse.json(
 // //       { success: false, error: message },
 // //       { status: 500 }
@@ -498,6 +498,7 @@ import {
 import {
   generateQuestionsRaw,
   generateFinalQuestions,
+  type ResumeQuestionContext,
 } from '@/app/lib/gemini';
 
 export const runtime = 'nodejs';
@@ -590,6 +591,10 @@ export async function POST(request: NextRequest) {
     }
 
     const repoUrl: string = body.repoUrl.trim();
+    const resumeContext: ResumeQuestionContext | undefined =
+      body.resumeContext && typeof body.resumeContext === 'object'
+        ? (body.resumeContext as ResumeQuestionContext)
+        : undefined;
     if (!GITHUB_URL_REGEX.test(repoUrl)) {
       return NextResponse.json(
         { success: false, error: 'Invalid GitHub URL format' },
@@ -618,9 +623,20 @@ export async function POST(request: NextRequest) {
       ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'GitHub fetch failed';
-      const status = msg.includes('not found') ? 404 : 502;
+      const lower = msg.toLowerCase();
+      const status = lower.includes('not found')
+        ? 404
+        : lower.includes('rate limit')
+          ? 429
+          : 502;
+      const friendlyError =
+        status === 404
+          ? `Repository not found or is private (${owner}/${repo}). Ensure the repository is public and the URL is spelled correctly.`
+          : status === 429
+            ? 'GitHub API rate limit exceeded. Wait a few minutes or configure GITHUB_TOKEN in .env.local.'
+            : msg;
       return NextResponse.json(
-        { success: false, error: msg },
+        { success: false, error: friendlyError },
         { status }
       );
     }
@@ -669,7 +685,8 @@ export async function POST(request: NextRequest) {
           truncatedCode,
           file.path,
           readme || undefined,
-          repo
+          repo,
+          resumeContext
         );
 
         // Extract referenced line numbers and build snapshots
@@ -758,7 +775,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   return NextResponse.json({
-    name: 'CodeWalk Analyze API',
+    name: 'HireLens Analyze API',
     method: 'POST',
     body: { repoUrl: 'https://github.com/owner/repo' },
     githubToken: !!process.env.GITHUB_TOKEN,

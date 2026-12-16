@@ -390,7 +390,7 @@
 //   }
 // }
 /**
- * Groq AI integration for CodeWalk.
+ * Groq AI integration for HireLens.
  * Uses llama-3.3-70b-versatile to generate interview questions
  * with strict structure: Code Logic, Project Logic, Documentation, Generic.
  */
@@ -451,6 +451,15 @@ A: Answer
 6. Answers: 2-3 sentences, under 60 words.
 7. Questions: under 20 words.`;
 
+export interface ResumeQuestionContext {
+  matchedSkills?: string[];
+  missingSkills?: string[];
+  resumeHighlights?: {
+    projects?: string[];
+    skills?: string[];
+  };
+}
+
 /**
  * Build the user prompt for a single file.
  */
@@ -458,7 +467,8 @@ function buildFilePrompt(
   code: string,
   filename: string,
   readmeContext?: string,
-  projectName?: string
+  projectName?: string,
+  resumeContext?: ResumeQuestionContext
 ): string {
   const numbered = code
     .split('\n')
@@ -469,8 +479,20 @@ function buildFilePrompt(
   if (readmeContext) {
     prompt += `README EXCERPT:\n${readmeContext.slice(0, 800)}\n\n`;
   }
+  if (resumeContext) {
+    const matched = (resumeContext.matchedSkills || []).slice(0, 12).join(', ');
+    const missing = (resumeContext.missingSkills || []).slice(0, 8).join(', ');
+    const projects = (resumeContext.resumeHighlights?.projects || []).slice(0, 4).join(' | ');
+    const skills = (resumeContext.resumeHighlights?.skills || []).slice(0, 12).join(', ');
+    prompt += `CANDIDATE RESUME CONTEXT (for cross-verification against actual code):\n`;
+    if (matched) prompt += `- Matched Skills: ${matched}\n`;
+    if (missing) prompt += `- Missing Skills: ${missing}\n`;
+    if (projects) prompt += `- Resume Projects: ${projects}\n`;
+    if (skills) prompt += `- Resume Skills: ${skills}\n`;
+    prompt += `\nCross-verify claims made on the candidate's resume against the actual implementation in this file. Tag each question with [Topic: <short topic> | Difficulty: Easy|Medium|Hard] right before or after the question text.\n\n`;
+  }
   prompt += `SOURCE CODE (with line numbers):\n\`\`\`\n${numbered}\n\`\`\`\n\n`;
-  prompt += `Generate 2-3 [C] questions referencing real lines of this file, plus 1-2 [P] questions about structure/patterns. Follow the strict format.`;
+  prompt += `Generate 2-3 [C] questions referencing real lines of this file, plus 1-2 [P] questions about structure/patterns. Include [Topic: <topic> | Difficulty: Easy|Medium|Hard] on each question. Follow the strict format.`;
   return prompt;
 }
 
@@ -541,12 +563,13 @@ export async function generateQuestionsRaw(
   code: string,
   filename: string,
   readmeContext?: string,
-  projectName?: string
+  projectName?: string,
+  resumeContext?: ResumeQuestionContext
 ): Promise<string> {
   if (!code || !filename) {
     throw new Error('Code and filename are required');
   }
-  const userPrompt = buildFilePrompt(code, filename, readmeContext, projectName);
+  const userPrompt = buildFilePrompt(code, filename, readmeContext, projectName, resumeContext);
   const response = await callGroq(SYSTEM_PROMPT, userPrompt);
 
   // Basic validation — must contain at least one [C and one [P
